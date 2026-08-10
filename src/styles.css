@@ -1,0 +1,108 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 40 24% 98%;
+  --foreground: 153 18% 18%;
+  --card: 0 0% 100%;
+  --card-foreground: 153 18% 18%;
+  --ink: 153 18% 18%;
+  --muted: 142 17% 95%;
+  --muted-foreground: 153 8% 45%;
+  --border: 150 12% 87%;
+  --input: 150 12% 87%;
+  --ring: 141 46% 45%;
+  --primary: 111 33% 41%;
+  --primary-foreground: 0 0% 100%;
+  --primary-strong: 113 35% 31%;
+  --primary-soft: 107 40% 93%;
+  --secondary: 145 14% 95%;
+  --secondary-foreground: 153 18% 22%;
+  --accent: 4 60% 61%;
+  --accent-foreground: 0 0% 100%;
+  --shadow: 153 24% 13%;
+  --radius: 0.5rem;
+
+  --sidebar: 153 18% 17%;
+  --sidebar-foreground: 150 10% 82%;
+  --sidebar-muted: 150 8% 58%;
+  --sidebar-hover: 153 14% 23%;
+  --sidebar-active: 113 28% 35%;
+  --sidebar-panel: 153 14% 21%;
+  --sidebar-badge: 153 10% 27%;
+
+  --blue-soft: 218 58% 95%;
+  --blue-strong: 215 52% 43%;
+  --rose-soft: 4 60% 95%;
+  --rose-strong: 4 57% 52%;
+  --amber-soft: 42 76% 94%;
+  --amber-strong: 34 73% 43%;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  background: hsl(var(--background));
+}
+
+body {
+  min-width: 320px;
+  margin: 0;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-family: "Segoe UI Variable", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  font-size: 14px;
+  letter-spacing: 0;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid hsl(var(--ring) / 0.34);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: hsl(var(--primary-soft));
+  color: hsl(var(--primary-strong));
+}
+
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: hsl(var(--border));
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.toast-enter-active,
+.toast-leave-active {
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translate(-50%, 8px);
+}

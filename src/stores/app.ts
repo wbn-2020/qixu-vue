@@ -8,19 +8,19 @@ export interface WorkTask {
   completed: boolean
 }
 
+export type LayoutDensity = 'compact' | 'comfortable' | 'relaxed'
+
 export const useAppStore = defineStore('app', () => {
   const sidebarOpen = ref(false)
   const toastMessage = ref('')
+  let toastTimer: number | undefined
   const focusMode = ref<'focus' | 'break'>('focus')
   const pomodoroRunning = ref(false)
   const pomodoroSeconds = ref(25 * 60)
-  const tasks = ref<WorkTask[]>([
-    { id: 1, title: '整理个人工作台的目标与模块边界', context: '个人工作台 · 已完成', completed: true },
-    { id: 2, title: '调研可参考的开源个人工作台项目', context: '个人工作台 · 已完成', completed: true },
-    { id: 3, title: '补全项目、领域与资料之间的关系', context: '个人工作台 · 今天 16:00', completed: false },
-    { id: 4, title: '阅读 2 篇 Agent 架构资料并留存笔记', context: '学习 · 今天', completed: false },
-    { id: 5, title: '记录本周投资观察与待验证假设', context: '投资 · 晚间复盘', completed: false },
-  ])
+  const layoutDensity = ref<LayoutDensity>('comfortable')
+  const sidebarCollapsed = ref(false)
+  // Legacy TodayView compatibility only. The routed dashboard loads business data from the API.
+  const tasks = ref<WorkTask[]>([])
 
   const completedTasks = computed(() => tasks.value.filter((task) => task.completed).length)
 
@@ -57,10 +57,23 @@ export const useAppStore = defineStore('app', () => {
     showToast('番茄钟已重置')
   }
 
+  function setLayoutPreferences(density: LayoutDensity, collapsed: boolean) {
+    layoutDensity.value = density
+    sidebarCollapsed.value = collapsed
+  }
+
+  function toggleSidebarCollapsed() {
+    sidebarCollapsed.value = !sidebarCollapsed.value
+  }
+
   function showToast(message: string) {
+    if (toastTimer) {
+      window.clearTimeout(toastTimer)
+    }
     toastMessage.value = message
-    window.setTimeout(() => {
+    toastTimer = window.setTimeout(() => {
       toastMessage.value = ''
+      toastTimer = undefined
     }, 2200)
   }
 
@@ -70,6 +83,8 @@ export const useAppStore = defineStore('app', () => {
     focusMode,
     pomodoroRunning,
     pomodoroSeconds,
+    layoutDensity,
+    sidebarCollapsed,
     tasks,
     completedTasks,
     toggleSidebar,
@@ -78,6 +93,8 @@ export const useAppStore = defineStore('app', () => {
     setFocusMode,
     togglePomodoro,
     resetPomodoro,
+    setLayoutPreferences,
+    toggleSidebarCollapsed,
     showToast,
   }
 })

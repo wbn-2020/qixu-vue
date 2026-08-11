@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Bell, CalendarDays, Command, Menu, Plus, Search, Sparkles } from 'lucide-vue-next'
+import { Bell, Bot, CalendarDays, PanelLeftClose, PanelLeftOpen, Plus, Search } from 'lucide-vue-next'
 
 import AppButton from '@/components/ui/AppButton.vue'
 import { useAppStore } from '@/stores/app'
@@ -11,24 +11,40 @@ const router = useRouter()
 const appStore = useAppStore()
 const search = ref('')
 const pageTitle = computed(() => String(route.meta.title ?? '今日'))
-
-function openAssistant() {
-  router.push('/ai')
-}
+const currentDate = computed(() =>
+  new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    weekday: 'short',
+  }).format(new Date()),
+)
 
 function capture() {
-  appStore.showToast('收集入口已预留，等待接入后端')
+  router.push({ path: '/inbox', query: { capture: '1' } })
+}
+
+function submitSearch() {
+  const value = search.value.trim()
+  if (!value) return
+  router.push({ path: '/projects', query: { q: value } })
 }
 </script>
 
 <template>
-  <header class="sticky top-0 z-20 flex min-h-[70px] items-center justify-between gap-4 border-b border-border/90 bg-background/95 px-4 backdrop-blur lg:px-10">
+  <header class="topbar sticky top-0 z-20 flex min-h-[70px] items-center justify-between gap-4 border-b border-border/90 bg-background/95 px-4 backdrop-blur lg:px-10">
     <div class="flex min-w-0 items-center gap-3">
-      <AppButton class="lg:hidden" variant="icon" aria-label="打开导航" @click="appStore.toggleSidebar">
-        <Menu :size="18" />
+      <AppButton
+        class="hidden min-[761px]:inline-flex"
+        variant="icon"
+        :aria-label="appStore.sidebarCollapsed ? '展开侧栏' : '折叠侧栏'"
+        :title="appStore.sidebarCollapsed ? '展开侧栏' : '折叠侧栏'"
+        @click="appStore.toggleSidebarCollapsed"
+      >
+        <component :is="appStore.sidebarCollapsed ? PanelLeftOpen : PanelLeftClose" :size="17" />
       </AppButton>
       <div class="min-w-0">
-        <div class="hidden text-[11px] font-semibold text-muted-foreground sm:block">2026 年 8 月 10 日 · 周一</div>
+        <div class="hidden text-[11px] font-semibold text-muted-foreground sm:block">{{ currentDate }}</div>
         <div class="truncate text-lg font-bold tracking-tight">{{ pageTitle }}</div>
       </div>
     </div>
@@ -40,18 +56,17 @@ function capture() {
           v-model="search"
           class="min-w-0 flex-1 border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
           placeholder="搜索项目、资料或想法"
-          aria-label="全局搜索"
-          @keydown.enter="appStore.showToast(search ? `搜索：${search}` : '请输入搜索内容')"
+          aria-label="搜索项目、资料或想法"
+          @keydown.enter="submitSearch"
         />
-        <Command :size="14" />
       </label>
-      <AppButton variant="icon" aria-label="查看提醒" @click="appStore.showToast('目前没有新的提醒')">
+      <AppButton variant="icon" aria-label="打开 AI 助手" title="打开 AI 助手" @click="router.push('/assistant')">
+        <Bot :size="17" />
+      </AppButton>
+      <AppButton variant="icon" aria-label="提醒功能暂未接入" title="提醒功能暂未接入" disabled>
         <Bell :size="17" />
       </AppButton>
-      <AppButton variant="icon" aria-label="打开 AI 助手" title="打开 AI 助手" @click="openAssistant">
-        <Sparkles :size="17" />
-      </AppButton>
-      <AppButton class="hidden sm:inline-flex" @click="appStore.showToast('日历入口已预留，等待接入后端')">
+      <AppButton class="hidden sm:inline-flex" @click="router.push('/planner')">
         <CalendarDays :size="16" />
         日历
       </AppButton>

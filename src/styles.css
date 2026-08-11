@@ -23,6 +23,8 @@
   --accent-foreground: 0 0% 100%;
   --shadow: 153 24% 13%;
   --radius: 0.5rem;
+  --frame-border: 150 12% 84%;
+  --frame-shadow: 153 24% 13%;
 
   --sidebar: 153 18% 17%;
   --sidebar-foreground: 150 10% 82%;
@@ -60,6 +62,83 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+.app-background {
+  background:
+    radial-gradient(circle at 12% 0%, hsl(var(--primary-soft) / 0.56), transparent 34rem),
+    hsl(var(--background));
+}
+
+.app-frame {
+  min-height: calc(100vh - 28px);
+  border: 1px solid hsl(var(--frame-border));
+  border-radius: 18px;
+  box-shadow: 0 12px 36px hsl(var(--frame-shadow) / 0.08);
+}
+
+.sidebar-nav {
+  width: 228px;
+  min-height: calc(100vh - 28px);
+}
+
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--sidebar-muted) / 0.35) transparent;
+}
+
+.workbench-content {
+  min-height: calc(100vh - 84px);
+}
+
+.app-frame[data-density="compact"] .workbench-content {
+  padding-top: 20px;
+  padding-bottom: 36px;
+}
+
+.app-frame[data-density="relaxed"] .workbench-content {
+  padding-top: 34px;
+  padding-bottom: 56px;
+}
+
+@media (min-width: 761px) {
+  .sidebar-nav,
+  .sidebar-item-label,
+  .sidebar-brand-copy,
+  .sidebar-account-copy,
+  .sidebar-item-suffix {
+    transition: width 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 150ms ease;
+  }
+
+  .app-frame[data-sidebar-collapsed="true"] .sidebar-nav {
+    width: 68px;
+    padding-inline: 10px;
+  }
+
+  .app-frame[data-sidebar-collapsed="true"] .sidebar-brand {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .app-frame[data-sidebar-collapsed="true"] .sidebar-brand-copy,
+  .app-frame[data-sidebar-collapsed="true"] .sidebar-section-title,
+  .app-frame[data-sidebar-collapsed="true"] .sidebar-item-label,
+  .app-frame[data-sidebar-collapsed="true"] .sidebar-item-suffix,
+  .app-frame[data-sidebar-collapsed="true"] .sidebar-account-copy {
+    display: none;
+  }
+
+  .app-frame[data-sidebar-collapsed="true"] .sidebar-items button,
+  .app-frame[data-sidebar-collapsed="true"] .sidebar-nav > div:last-child > button {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .app-frame[data-sidebar-collapsed="true"] .sidebar-nav > div:last-child > div {
+    justify-content: center;
+    padding-inline: 0;
+  }
+}
+
 button,
 input {
   font: inherit;
@@ -80,22 +159,6 @@ input:focus-visible {
   color: hsl(var(--primary-strong));
 }
 
-::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
-}
-
-::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
-  border-radius: 999px;
-  background: hsl(var(--border));
-  background-clip: content-box;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
 .toast-enter-active,
 .toast-leave-active {
   transition: opacity 160ms ease, transform 160ms ease;
@@ -105,4 +168,99 @@ input:focus-visible {
 .toast-leave-to {
   opacity: 0;
   transform: translate(-50%, 8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .app-background {
+    background: hsl(var(--background));
+  }
+
+  .app-frame {
+    display: block;
+    min-height: 100vh;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .sidebar-nav {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    width: 100%;
+    min-height: 0;
+    gap: 0;
+    padding: 11px 14px 9px;
+    border-bottom: 1px solid hsl(var(--border));
+  }
+
+  .sidebar-brand {
+    padding: 0 2px 10px;
+  }
+
+  .sidebar-brand > div:last-child {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .sidebar-scroll {
+    display: flex;
+    gap: 5px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 1px;
+    margin-inline: -3px;
+  }
+
+  .sidebar-section {
+    display: contents;
+  }
+
+  .sidebar-section-title {
+    display: none;
+  }
+
+  .sidebar-items {
+    display: flex;
+    gap: 5px;
+  }
+
+  .sidebar-items button {
+    width: max-content;
+    min-height: 34px;
+    white-space: nowrap;
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+
+  .sidebar-items button svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .sidebar-nav > div:last-child {
+    display: none;
+  }
+
+  .workbench-content {
+    min-height: 0;
+    padding-top: 20px;
+  }
+
+  .topbar {
+    position: static;
+  }
 }

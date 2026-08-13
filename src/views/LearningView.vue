@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { BookOpenCheck, Clock3, GraduationCap, Plus, RotateCw } from 'lucide-vue-next'
+import { BookOpenCheck, CircleHelp, Clock3, GraduationCap, Lightbulb, Plus, RotateCw, Sparkles } from 'lucide-vue-next'
 
 import { ApiError } from '@/api/client'
 import {
   createLearningSession,
   createLearningTopic,
+  generateLearningAi,
   listLearningSessions,
   listLearningTopics,
 } from '@/api/learning'
@@ -19,7 +20,7 @@ import AppCard from '@/components/ui/AppCard.vue'
 import AppProgress from '@/components/ui/AppProgress.vue'
 import { statusLabel } from '@/lib/labels'
 import { useAppStore } from '@/stores/app'
-import type { LearningSession, LearningTopic } from '@/types/growth'
+import type { LearningAiResponse, LearningSession, LearningTopic } from '@/types/growth'
 
 const appStore = useAppStore()
 const topics = ref<LearningTopic[]>([])
@@ -33,9 +34,17 @@ const topicDescription = ref('')
 const targetDate = ref('')
 const sessionMinutes = ref(45)
 const sessionNotes = ref('')
+const aiMode = ref<'ADVICE' | 'QUESTION'>('ADVICE')
+const aiGoal = ref('')
+const aiResult = ref<LearningAiResponse>()
+const aiBusy = ref(false)
 let abortController: AbortController | undefined
 
 const totalMinutes = computed(() => sessions.value.reduce((sum, session) => sum + session.durationMinutes, 0))
+const selectedTopic = computed(() => topics.value.find((topic) => topic.id === selectedTopicId.value))
+const latestSelectedSession = computed(() =>
+  sessions.value.find((session) => session.topicId === selectedTopicId.value),
+)
 const averageMastery = computed(() => {
   if (!topics.value.length) return 0
   return Math.round(topics.value.reduce((sum, topic) => sum + Number(topic.mastery), 0) / topics.value.length)
@@ -62,6 +71,28 @@ async function loadLearning() {
         : new ApiError(0, 'QIXU_UNKNOWN_ERROR', '加载学习模块时发生未知错误')
   } finally {
     loading.value = false
+  }
+}
+
+async function askLearningCoach() {
+  if (!selectedTopic.value) {
+    appStore.showToast('请先选择学习主题')
+    return
+  }
+  aiBusy.value = true
+  try {
+    aiResult.value = await generateLearningAi(selectedTopic.value.id, {
+      mode: aiMode.value,
+      sessionId: latestSelectedSession.value?.id,
+      goal: aiGoal.value.trim() || undefined,
+    })
+    if (aiResult.value.aiStatus === 'FAILED') {
+      appStore.showToast(aiResult.value.message || 'AI 学习教练暂时不可用')
+    }
+  } catch (caught) {
+    appStore.showToast(caught instanceof ApiError ? caught.message : 'AI 学习教练请求失败')
+  } finally {
+    aiBusy.value = false
   }
 }
 
@@ -156,7 +187,7 @@ onBeforeUnmount(() => abortController?.abort())
             v-for="topic in topics"
             :key="topic.id"
             class="flex w-full items-center gap-4 px-1 py-4 text-left transition-colors hover:bg-muted/50"
-            @click="selectedTopicId = topic.id"
+            @click="selectedTopicId = topic.id; aiResult = undefined"
           >
             <span class="grid size-9 shrink-0 place-items-center rounded-md bg-primary-soft text-primary-strong">
               <BookOpenCheck :size="17" />
@@ -180,6 +211,64 @@ onBeforeUnmount(() => abortController?.abort())
       </section>
 
       <div class="space-y-4">
+        <AppCard class="overflow-hidden">
+          <div class="border-b border-border bg-primary-soft px-5 py-4">
+            <div class="flex items-center gap-2 text-sm font-bold text-primary-strong">
+              <Sparkles :size="16" />
+              AI 学习教练
+            </div>
+            <p class="mt-1 text-xs leading-5 text-primary-strong/80">
+              基于当前主题、掌握度和最近学习记录生成下一步建议或主动回忆题。
+            </p>
+          </div>
+          <div class="p-5">
+            <div class="grid grid-cols-2 rounded-md bg-muted p-1">
+              <button
+                class="flex h-8 items-center justify-center gap-1.5 rounded text-xs font-semibold transition-colors"
+                :class="aiMode === 'ADVICE' ? 'bg-background text-primary-strong shadow-sm' : 'text-muted-foreground hover:text-ink'"
+                type="button"
+                @click="aiMode = 'ADVICE'"
+              >
+                <Lightbulb :size="14" />
+                学习建议
+              </button>
+              <button
+                class="flex h-8 items-center justify-center gap-1.5 rounded text-xs font-semibold transition-colors"
+                :class="aiMode === 'QUESTION' ? 'bg-background text-primary-strong shadow-sm' : 'text-muted-foreground hover:text-ink'"
+                type="button"
+                @click="aiMode = 'QUESTION'"
+              >
+                <CircleHelp :size="14" />
+                主动回忆
+              </button>
+            </div>
+            <textarea
+              v-model="aiGoal"
+              class="mt-3 min-h-20 w-full resize-y rounded-md border border-input bg-background px-3 py-2.5 text-sm leading-6 outline-none"
+              placeholder="可选：这次希望重点解决什么？"
+            />
+            <AppButton class="mt-3 w-full" variant="primary" :disabled="aiBusy || !selectedTopic" @click="askLearningCoach">
+              <Sparkles :size="15" />
+              {{ aiBusy ? '生成中...' : aiMode === 'QUESTION' ? '生成一道题' : '生成学习建议' }}
+            </AppButton>
+
+            <div v-if="aiResult" class="mt-4 border-t border-border pt-4">
+              <div class="flex items-center justify-between gap-3">
+                <strong class="text-xs text-ink">{{ aiResult.mode === 'QUESTION' ? '主动回忆题' : '教练建议' }}</strong>
+                <AppBadge :tone="aiResult.aiStatus === 'SUCCESS' ? 'green' : 'amber'">
+                  {{ aiResult.aiStatus === 'SUCCESS' ? '已生成' : '暂不可用' }}
+                </AppBadge>
+              </div>
+              <p class="mt-3 whitespace-pre-wrap text-sm leading-6 text-ink">
+                {{ aiResult.content || aiResult.message }}
+              </p>
+              <p v-if="aiResult.provider" class="mt-3 text-[11px] text-muted-foreground">
+                {{ aiResult.provider }} · {{ aiResult.model }}
+              </p>
+            </div>
+          </div>
+        </AppCard>
+
         <AppCard class="p-5">
           <div class="flex items-center gap-2 text-sm font-bold"><Plus :size="16" />新建学习主题</div>
           <form class="mt-4 grid gap-3" @submit.prevent="addTopic">

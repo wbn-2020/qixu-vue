@@ -1,5 +1,5 @@
 import { apiRequest } from '@/api/client'
-import type { LearningSession, LearningTopic } from '@/types/growth'
+import type { LearningAiResponse, LearningSession, LearningTopic } from '@/types/growth'
 
 export function listLearningTopics(signal?: AbortSignal) {
   return apiRequest<LearningTopic[]>('/learning/topics', { method: 'GET', signal })
@@ -36,6 +36,17 @@ export function createLearningSession(input: {
   endedAt?: string
 }) {
   return apiRequest<LearningSession>('/learning/sessions', {
+    method: 'POST',
+    body: input,
+    idempotent: true,
+  })
+}
+
+export function generateLearningAi(
+  topicId: string,
+  input: { mode: 'ADVICE' | 'QUESTION'; sessionId?: string; goal?: string },
+) {
+  return apiRequest<LearningAiResponse>(`/learning/topics/${topicId}/ai/generate`, {
     method: 'POST',
     body: input,
     idempotent: true,

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { Check, ChevronLeft, ChevronRight, ClipboardCheck, RotateCw, Save } from 'lucide-vue-next'
 
-import { ApiError } from '@/api/client'
+import { ApiError, isAbortError } from '@/api/client'
 import { getDailyReview, saveDailyReview } from '@/api/reviews'
 import DomainEmptyState from '@/components/domain/DomainEmptyState.vue'
 import DomainPageHeader from '@/components/domain/DomainPageHeader.vue'
@@ -15,7 +16,8 @@ import { useAppStore } from '@/stores/app'
 import type { DailyReview } from '@/types/reviews'
 
 const appStore = useAppStore()
-const selectedDate = ref(toDateInput(new Date()))
+const route = useRoute()
+const selectedDate = ref(initialDate())
 const review = ref<DailyReview | null>()
 const loading = ref(true)
 const error = ref<ApiError>()
@@ -43,6 +45,17 @@ function toDateInput(date: Date) {
   return `${year}-${month}-${day}`
 }
 
+function initialDate() {
+  const queryDate = typeof route.query.date === 'string' ? route.query.date : ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(queryDate)) {
+    const parsed = new Date(`${queryDate}T12:00:00`)
+    if (!Number.isNaN(parsed.getTime()) && toDateInput(parsed) === queryDate) {
+      return queryDate
+    }
+  }
+  return toDateInput(new Date())
+}
+
 function shiftDate(days: number) {
   const date = new Date(`${selectedDate.value}T12:00:00`)
   date.setDate(date.getDate() + days)
@@ -63,16 +76,20 @@ function fillForm(value: DailyReview | null) {
 
 async function loadReview() {
   abortController?.abort()
-  abortController = new AbortController()
+  const controller = new AbortController()
+  abortController = controller
+  const requestedDate = selectedDate.value
   loading.value = true
   error.value = undefined
   missing.value = false
   try {
-    review.value = await getDailyReview(selectedDate.value, abortController.signal)
-    missing.value = !review.value
-    fillForm(review.value)
+    const nextReview = await getDailyReview(requestedDate, controller.signal)
+    if (abortController !== controller) return
+    review.value = nextReview
+    missing.value = !nextReview
+    fillForm(nextReview)
   } catch (caught) {
-    if (caught instanceof DOMException && caught.name === 'AbortError') return
+    if (abortController !== controller || controller.signal.aborted || isAbortError(caught)) return
     const apiError = toApiError(caught, '加载每日复盘时发生未知错误')
     if (apiError.status === 404) {
       review.value = null
@@ -82,7 +99,10 @@ async function loadReview() {
       error.value = apiError
     }
   } finally {
-    loading.value = false
+    if (abortController === controller) {
+      abortController = undefined
+      loading.value = false
+    }
   }
 }
 

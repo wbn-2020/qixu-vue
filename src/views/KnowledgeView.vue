@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   ArrowUp,
   BookOpenText,
@@ -17,6 +18,7 @@ import {
   askKnowledge,
   createKnowledgeCollection,
   createKnowledgeResource,
+  getKnowledgeResource,
   listKnowledgeCollections,
   listKnowledgeResources,
   searchKnowledge,
@@ -25,6 +27,8 @@ import DomainEmptyState from '@/components/domain/DomainEmptyState.vue'
 import DomainPageHeader from '@/components/domain/DomainPageHeader.vue'
 import PageError from '@/components/feedback/PageError.vue'
 import PageSkeleton from '@/components/feedback/PageSkeleton.vue'
+import ProposalWorkflowPanel from '@/components/knowledge/ProposalWorkflowPanel.vue'
+import ResourceGovernancePanel from '@/components/knowledge/ResourceGovernancePanel.vue'
 import AppBadge from '@/components/ui/AppBadge.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppCard from '@/components/ui/AppCard.vue'
@@ -33,10 +37,16 @@ import { useAppStore } from '@/stores/app'
 import type {
   AskStoredResponse,
   KnowledgeCollection,
+  KnowledgeResource,
   KnowledgeResourcePage,
   SearchResponse,
 } from '@/types/knowledge'
 
+interface ProposalWorkflowExpose {
+  refresh: (focusId?: string) => Promise<void>
+}
+
+const route = useRoute()
 const appStore = useAppStore()
 const collections = ref<KnowledgeCollection[]>([])
 const resources = ref<KnowledgeResourcePage>()
@@ -53,7 +63,11 @@ const answer = ref<AskStoredResponse>()
 const resourceTitle = ref('')
 const resourceContent = ref('')
 const collectionName = ref('')
+const highlightedResourceId = ref('')
+const selectedResource = ref<KnowledgeResource>()
+const proposalWorkflow = ref<ProposalWorkflowExpose>()
 let abortController: AbortController | undefined
+let resourcesAbortController: AbortController | undefined
 
 const selectedResourceIds = computed(() =>
   activeCollectionId.value
@@ -61,13 +75,70 @@ const selectedResourceIds = computed(() =>
     : [],
 )
 
-async function loadKnowledge() {
-  abortController?.abort()
-  abortController = new AbortController()
+function resourceStatusLabel(status: KnowledgeResource['status']) {
+  if (status === 'ARCHIVED') return '已归档'
+  if (status === 'DELETION_PENDING') return '删除处理中'
+  if (status === 'DELETED') return '已逻辑删除'
+  return '使用中'
+}
+
+function isAbortError(caught: unknown) {
+  return caught instanceof DOMException && caught.name === 'AbortError'
+}
+
+function isCurrentResourcesRequest(
+  controller: AbortController,
+  collectionId: string | undefined,
+) {
+  return (
+    !controller.signal.aborted &&
+    resourcesAbortController === controller &&
+    activeCollectionId.value === collectionId
+  )
+}
+
+async function loadCollectionResources(collectionId: string | undefined) {
+  resourcesAbortController?.abort()
+  const controller = new AbortController()
+  resourcesAbortController = controller
   loading.value = true
   error.value = undefined
   try {
-    const collectionRows = await listKnowledgeCollections(abortController.signal)
+    const nextResources = await listKnowledgeResources(collectionId, controller.signal)
+    if (!isCurrentResourcesRequest(controller, collectionId)) return false
+    resources.value = nextResources
+    return true
+  } catch (caught) {
+    if (isAbortError(caught) || !isCurrentResourcesRequest(controller, collectionId)) {
+      return false
+    }
+    error.value =
+      caught instanceof ApiError
+        ? caught
+        : new ApiError(0, 'QIXU_UNKNOWN_ERROR', '资料列表加载失败')
+    if (resources.value) {
+      appStore.showToast(error.value.message)
+    }
+    return false
+  } finally {
+    if (isCurrentResourcesRequest(controller, collectionId)) {
+      resourcesAbortController = undefined
+      loading.value = false
+    }
+  }
+}
+
+async function loadKnowledge() {
+  abortController?.abort()
+  resourcesAbortController?.abort()
+  resourcesAbortController = undefined
+  const controller = new AbortController()
+  abortController = controller
+  loading.value = true
+  error.value = undefined
+  try {
+    const collectionRows = await listKnowledgeCollections(controller.signal)
+    if (controller.signal.aborted || abortController !== controller) return
     collections.value = collectionRows
     if (
       activeCollectionId.value &&
@@ -76,28 +147,32 @@ async function loadKnowledge() {
       activeCollectionId.value = undefined
     }
     activeCollectionId.value ??= collectionRows[0]?.id
-    resources.value = await listKnowledgeResources(activeCollectionId.value, abortController.signal)
+    await loadCollectionResources(activeCollectionId.value)
+    if (controller.signal.aborted || abortController !== controller) return
+    const resourceId = typeof route.query.resourceId === 'string' ? route.query.resourceId : ''
+    if (resourceId) {
+      await revealResource(resourceId, controller.signal)
+    }
   } catch (caught) {
-    if (caught instanceof DOMException && caught.name === 'AbortError') return
+    if (isAbortError(caught) || controller.signal.aborted || abortController !== controller) return
     error.value =
       caught instanceof ApiError
         ? caught
         : new ApiError(0, 'QIXU_UNKNOWN_ERROR', '加载知识库时发生未知错误')
+    if (!resourcesAbortController) {
+      loading.value = false
+    }
   } finally {
-    loading.value = false
+    if (abortController === controller) {
+      abortController = undefined
+    }
   }
 }
 
 async function selectCollection(collectionId?: string) {
+  abortController?.abort()
   activeCollectionId.value = collectionId
-  loading.value = true
-  try {
-    resources.value = await listKnowledgeResources(collectionId)
-  } catch (caught) {
-    appStore.showToast(caught instanceof ApiError ? caught.message : '资料列表加载失败')
-  } finally {
-    loading.value = false
-  }
+  await loadCollectionResources(collectionId)
 }
 
 async function submitSearch() {
@@ -119,11 +194,60 @@ async function submitQuestion() {
   askBusy.value = true
   try {
     answer.value = await askKnowledge(value, selectedResourceIds.value)
+    if (answer.value.answer.proposalId) {
+      appStore.showToast('AI 生成了一条写入提案，请确认后再执行')
+      await proposalWorkflow.value?.refresh(answer.value.answer.proposalId)
+    }
   } catch (caught) {
     appStore.showToast(caught instanceof ApiError ? caught.message : '知识库问答失败')
   } finally {
     askBusy.value = false
   }
+}
+
+async function revealResource(resourceId: string, signal?: AbortSignal) {
+  highlightedResourceId.value = resourceId
+  if (!resources.value?.resources.some((resource) => resource.id === resourceId)) {
+    try {
+      const resource = await getKnowledgeResource(resourceId, signal)
+      if (signal?.aborted) return
+      if (!resources.value) {
+        resources.value = { resources: [resource] }
+      } else {
+        resources.value.resources.unshift(resource)
+      }
+    } catch (caught) {
+      if (caught instanceof DOMException && caught.name === 'AbortError') return
+      appStore.showToast(caught instanceof ApiError ? caught.message : '执行结果资料加载失败')
+      return
+    }
+  }
+  await nextTick()
+  document.getElementById(`knowledge-resource-${resourceId}`)?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'center',
+  })
+}
+
+async function openExecutedResource(resourceId: string) {
+  await revealResource(resourceId)
+  appStore.showToast(`已定位资料 #${resourceId}`)
+}
+
+function openResourceDetails(resource: KnowledgeResource) {
+  selectedResource.value = resource
+}
+
+function closeResourceDetails() {
+  selectedResource.value = undefined
+}
+
+function handleResourceUpdated(updated: KnowledgeResource) {
+  const index = resources.value?.resources.findIndex((resource) => resource.id === updated.id) ?? -1
+  if (resources.value && index >= 0) {
+    resources.value.resources.splice(index, 1, updated)
+  }
+  selectedResource.value = updated
 }
 
 async function addResource() {
@@ -142,7 +266,7 @@ async function addResource() {
     resourceTitle.value = ''
     resourceContent.value = ''
     appStore.showToast('资料已切分并加入全文索引')
-    resources.value = await listKnowledgeResources(activeCollectionId.value)
+    await loadCollectionResources(activeCollectionId.value)
   } catch (caught) {
     appStore.showToast(caught instanceof ApiError ? caught.message : '资料创建失败')
   } finally {
@@ -158,21 +282,24 @@ async function addCollection() {
     activeCollectionId.value = collection.id
     collectionName.value = ''
     appStore.showToast('知识集合已创建')
-    resources.value = await listKnowledgeResources(collection.id)
+    await loadCollectionResources(collection.id)
   } catch (caught) {
     appStore.showToast(caught instanceof ApiError ? caught.message : '集合创建失败')
   }
 }
 
 onMounted(loadKnowledge)
-onBeforeUnmount(() => abortController?.abort())
+onBeforeUnmount(() => {
+  abortController?.abort()
+  resourcesAbortController?.abort()
+})
 </script>
 
 <template>
   <div class="space-y-7">
     <DomainPageHeader title="个人知识库" description="把网页摘录、笔记与项目资料整理成可检索、可引用的个人知识。">
       <template #actions>
-        <AppBadge tone="amber">全文检索 · 暂未启用向量库</AppBadge>
+        <AppBadge tone="amber">默认全文检索 · 向量/混合按配置启用</AppBadge>
         <AppButton variant="icon" aria-label="刷新知识库" title="刷新知识库" :disabled="loading" @click="loadKnowledge">
           <RotateCw :size="16" />
         </AppButton>
@@ -264,15 +391,44 @@ onBeforeUnmount(() => abortController?.abort())
             <AppBadge tone="blue">{{ resources.resources.length }}</AppBadge>
           </div>
           <div v-if="resources.resources.length" class="divide-y divide-border">
-            <article v-for="resource in resources.resources" :key="resource.id" class="flex items-start gap-3 py-4">
+            <article
+              v-for="resource in resources.resources"
+              :id="`knowledge-resource-${resource.id}`"
+              :key="resource.id"
+              class="flex items-start gap-3 rounded-md px-2 py-4 transition-colors"
+              :class="highlightedResourceId === resource.id ? 'bg-primary-soft/60' : ''"
+            >
               <span class="grid size-9 shrink-0 place-items-center rounded-md bg-blue-soft text-blue-strong">
                 <BookOpenText :size="17" />
               </span>
               <div class="min-w-0 flex-1">
-                <h3 class="truncate text-sm font-bold">{{ resource.title }}</h3>
+                <button
+                  type="button"
+                  class="block max-w-full truncate text-left text-sm font-bold text-ink hover:text-primary-strong hover:underline"
+                  :title="`查看 ${resource.title} 的版本与治理信息`"
+                  @click="openResourceDetails(resource)"
+                >
+                  {{ resource.title }}
+                </button>
                 <p class="mt-1 text-xs text-muted-foreground">{{ statusLabel(resource.sourceType) }} · {{ statusLabel(resource.parseStatus) }}</p>
+                <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                  <span>v{{ resource.currentVersionNumber ?? '-' }}</span>
+                  <span v-if="resource.currentContentHash" class="font-mono" :title="resource.currentContentHash">
+                    {{ resource.currentContentHash.slice(0, 12) }}…
+                  </span>
+                  <span>{{ resourceStatusLabel(resource.status) }}</span>
+                </div>
               </div>
-              <AppBadge :tone="resource.parseStatus === 'READY' ? 'green' : 'amber'">{{ statusLabel(resource.parseStatus) }}</AppBadge>
+              <div class="flex shrink-0 flex-col items-end gap-2">
+                <AppBadge :tone="resource.parseStatus === 'READY' ? 'green' : 'amber'">{{ statusLabel(resource.parseStatus) }}</AppBadge>
+                <button
+                  type="button"
+                  class="text-[11px] font-semibold text-primary-strong hover:underline"
+                  @click="openResourceDetails(resource)"
+                >
+                  管理版本
+                </button>
+              </div>
             </article>
           </div>
           <DomainEmptyState
@@ -282,6 +438,13 @@ onBeforeUnmount(() => abortController?.abort())
             description="先在下方加入一段文本资料，系统会自动建立全文索引。"
           />
         </section>
+
+        <ResourceGovernancePanel
+          v-if="selectedResource"
+          :resource="selectedResource"
+          @close="closeResourceDetails"
+          @updated="handleResourceUpdated"
+        />
 
         <AppCard class="p-5">
           <div class="flex items-center gap-2 text-sm font-bold"><FilePlus2 :size="16" />加入文本资料</div>
@@ -304,8 +467,10 @@ onBeforeUnmount(() => abortController?.abort())
         </AppCard>
       </main>
 
-      <aside>
-        <AppCard class="sticky top-24 overflow-hidden">
+      <aside class="space-y-5">
+        <ProposalWorkflowPanel ref="proposalWorkflow" @open-resource="openExecutedResource" />
+
+        <AppCard class="overflow-hidden">
           <div class="border-b border-border bg-primary-soft p-4">
             <div class="flex items-center gap-2 text-sm font-bold text-primary-strong">
               <Sparkles :size="16" />

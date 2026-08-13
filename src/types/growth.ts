@@ -23,6 +23,17 @@ export interface LearningSession {
   version: number
 }
 
+export interface LearningAiResponse {
+  topicId: string
+  sessionId?: string
+  mode: 'ADVICE' | 'QUESTION'
+  content?: string
+  aiStatus: 'SUCCESS' | 'FAILED'
+  provider?: string
+  model?: string
+  message?: string
+}
+
 export interface PracticeQuestion {
   id: string
   topicId?: string
@@ -104,6 +115,28 @@ export interface InterviewSession {
   createdAt: string
   updatedAt: string
   version: number
+}
+
+export interface InterviewAiStartResponse {
+  session: InterviewSession
+  question?: string
+  aiStatus: 'SUCCESS' | 'FAILED'
+  provider?: string
+  model?: string
+  message?: string
+}
+
+export interface InterviewAiAnswerResponse {
+  session: InterviewSession
+  answer: string
+  nextQuestion?: string
+  feedback?: string
+  score?: number
+  answerRecorded: boolean
+  aiStatus: 'SUCCESS' | 'FAILED'
+  provider?: string
+  model?: string
+  message?: string
 }
 
 export interface LifeItem {

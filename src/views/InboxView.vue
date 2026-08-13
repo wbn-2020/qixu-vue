@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { Archive, Inbox, Link2, Plus, RotateCw, Send, Tag, X } from 'lucide-vue-next'
 
-import { ApiError } from '@/api/client'
+import { ApiError, isAbortError } from '@/api/client'
 import { createInboxItem, listInboxItems, triageInboxItem } from '@/api/inbox'
 import DomainEmptyState from '@/components/domain/DomainEmptyState.vue'
 import DomainPageHeader from '@/components/domain/DomainPageHeader.vue'
@@ -40,23 +40,31 @@ function toApiError(caught: unknown, fallback: string) {
 
 async function loadItems() {
   abortController?.abort()
-  abortController = new AbortController()
+  const controller = new AbortController()
+  abortController = controller
+  const requestedStatus = status.value
+  const requestedSearch = search.value.trim()
   loading.value = true
   error.value = undefined
   try {
-    page.value = await listInboxItems(
+    const nextPage = await listInboxItems(
       {
-        status: status.value === 'ALL' ? undefined : status.value,
-        q: search.value.trim() || undefined,
+        status: requestedStatus === 'ALL' ? undefined : requestedStatus,
+        q: requestedSearch || undefined,
         limit: 50,
       },
-      abortController.signal,
+      controller.signal,
     )
+    if (abortController !== controller) return
+    page.value = nextPage
   } catch (caught) {
-    if (caught instanceof DOMException && caught.name === 'AbortError') return
+    if (abortController !== controller || controller.signal.aborted || isAbortError(caught)) return
     error.value = toApiError(caught, '加载收集箱时发生未知错误')
   } finally {
-    loading.value = false
+    if (abortController === controller) {
+      abortController = undefined
+      loading.value = false
+    }
   }
 }
 

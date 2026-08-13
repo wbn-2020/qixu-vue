@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { CalendarRange, ChevronLeft, ChevronRight, Clock3, Plus, RotateCw } from 'lucide-vue-next'
 
-import { ApiError } from '@/api/client'
+import { ApiError, isAbortError } from '@/api/client'
 import { createPlannerEvent, listPlannerEvents } from '@/api/planner'
 import DomainEmptyState from '@/components/domain/DomainEmptyState.vue'
 import DomainPageHeader from '@/components/domain/DomainPageHeader.vue'
@@ -54,22 +54,29 @@ function toApiError(caught: unknown, fallback: string) {
 
 async function loadEvents() {
   abortController?.abort()
-  abortController = new AbortController()
+  const controller = new AbortController()
+  abortController = controller
+  const requestedDate = selectedDate.value
   loading.value = true
   error.value = undefined
   try {
-    range.value = await listPlannerEvents(
+    const nextRange = await listPlannerEvents(
       {
-        from: selectedDate.value,
-        to: selectedDate.value,
+        from: requestedDate,
+        to: requestedDate,
       },
-      abortController.signal,
+      controller.signal,
     )
+    if (abortController !== controller) return
+    range.value = nextRange
   } catch (caught) {
-    if (caught instanceof DOMException && caught.name === 'AbortError') return
+    if (abortController !== controller || controller.signal.aborted || isAbortError(caught)) return
     error.value = toApiError(caught, '加载日历计划时发生未知错误')
   } finally {
-    loading.value = false
+    if (abortController === controller) {
+      abortController = undefined
+      loading.value = false
+    }
   }
 }
 

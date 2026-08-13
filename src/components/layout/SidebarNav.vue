@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Bot,
@@ -17,19 +18,32 @@ import {
   Orbit,
   Palette,
   RadioTower,
+  ServerCog,
+  SlidersHorizontal,
   Settings2,
   SquarePen,
   SunMedium,
+  Waypoints,
   Workflow,
 } from 'lucide-vue-next'
 
 import { useAppStore } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
 const route = useRoute()
 const appStore = useAppStore()
+const authStore = useAuthStore()
 
-const sections = [
+interface SidebarNavItem {
+  label: string
+  path: string
+  icon: Component
+  disabled?: boolean
+  suffix?: string
+}
+
+const sections: Array<{ title: string; items: SidebarNavItem[] }> = [
   {
     title: '工作台',
     items: [
@@ -45,8 +59,9 @@ const sections = [
     items: [
       { label: 'AI 助手', path: '/assistant', icon: Bot },
       { label: '资料库', path: '/knowledge', icon: Library },
-      { label: '资讯雷达', path: '/news', icon: RadioTower, disabled: true, suffix: '后续' },
-      { label: '自动化', path: '/automations', icon: Workflow, disabled: true, suffix: 'V4' },
+      { label: '检索索引', path: '/retrieval', icon: Waypoints },
+      { label: '资讯雷达', path: '/news', icon: RadioTower },
+      { label: '自动化', path: '/automations', icon: Workflow },
     ],
   },
   {
@@ -71,11 +86,13 @@ const sections = [
     items: [
       { label: '主题中心', path: '/themes', icon: Palette },
       { label: '文件', path: '/files', icon: FileText },
+      { label: '系统运维', path: '/operations', icon: ServerCog },
+      { label: 'AI 配置', path: '/settings/ai', icon: SlidersHorizontal },
     ],
   },
 ]
 
-const isActive = (path: string) => route.path === path
+const isActive = (path: string) => route.path === path || (path === '/settings/ai' && route.path.startsWith('/settings/ai'))
 
 function navigate(path: string, disabled?: boolean) {
   if (disabled) return
@@ -133,10 +150,12 @@ function navigate(path: string, disabled?: boolean) {
         <span class="sidebar-item-label flex-1">设置</span>
       </button>
       <div class="flex items-center gap-2.5 rounded-lg bg-sidebar-panel p-2.5">
-        <div class="grid size-8 place-items-center rounded-full bg-primary text-xs font-bold text-white">W</div>
+        <div class="grid size-8 place-items-center rounded-full bg-primary text-xs font-bold text-white">
+          {{ authStore.session?.displayName?.slice(0, 1) || '栖' }}
+        </div>
         <div class="sidebar-account-copy min-w-0">
-          <strong class="block truncate text-xs text-white">我的空间</strong>
-          <small class="mt-0.5 block text-[11px] text-sidebar-muted">本地工作台</small>
+          <strong class="block truncate text-xs text-white">{{ authStore.session?.displayName }}</strong>
+          <small class="mt-0.5 block text-[11px] text-sidebar-muted">{{ authStore.session?.workspace.name }}</small>
         </div>
       </div>
     </div>

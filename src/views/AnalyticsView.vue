@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Activity, BrainCircuit, CheckCircle2, Clock3, Inbox, RotateCw } from 'lucide-vue-next'
 
 import { getAnalyticsSummary } from '@/api/analytics'
-import { ApiError } from '@/api/client'
+import { ApiError, isAbortError } from '@/api/client'
 import DomainPageHeader from '@/components/domain/DomainPageHeader.vue'
 import PageError from '@/components/feedback/PageError.vue'
 import PageSkeleton from '@/components/feedback/PageSkeleton.vue'
@@ -35,19 +35,26 @@ const focusHours = computed(() => ((analytics.value?.summary.focusSeconds ?? 0) 
 
 async function loadAnalytics() {
   abortController?.abort()
-  abortController = new AbortController()
+  const controller = new AbortController()
+  abortController = controller
+  const requestedRange = range.value
   loading.value = true
   error.value = undefined
   try {
-    analytics.value = await getAnalyticsSummary(range.value, abortController.signal)
+    const nextAnalytics = await getAnalyticsSummary(requestedRange, controller.signal)
+    if (abortController !== controller) return
+    analytics.value = nextAnalytics
   } catch (caught) {
-    if (caught instanceof DOMException && caught.name === 'AbortError') return
+    if (abortController !== controller || controller.signal.aborted || isAbortError(caught)) return
     error.value =
       caught instanceof ApiError
         ? caught
         : new ApiError(0, 'QIXU_UNKNOWN_ERROR', '加载数据大屏时发生未知错误')
   } finally {
-    loading.value = false
+    if (abortController === controller) {
+      abortController = undefined
+      loading.value = false
+    }
   }
 }
 
